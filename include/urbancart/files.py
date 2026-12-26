@@ -3,17 +3,37 @@ from __future__ import annotations
 
 import datetime as dt
 from pathlib import Path
+import re
 
 
 def list_sales_files(landing_dir, business_date: dt.date) -> dict[str, Path]:
     """T1. {store_id: path} of the files that count for this business day (DATASET.md §2)."""
+    # step 1
+    FILE_RE = re.compile(r"(S\d+)(?:_v(\d+))?\.csv", re.IGNORECASE)
+    best = {}
     day_folder = Path(landing_dir) / "sales" / business_date.isoformat()
-    
 
+    # step 2
+    if not day_folder.is_dir():
+        return {}
+
+    # step 3
+    for f in day_folder.iterdir():
+        m = FILE_RE.fullmatch(f.name)
+        if m is None:
+            continue
+        if f.stat().st_size == 0:
+            continue
+
+        store = m.group(1).upper()
+        version = int(m.group(2)) if m.group(2) else 1
+        if store not in best or version > best[store][0]:
+            best[store] = (version, f)
+    return {store_id: store for store_id, (version, store) in best.items()}
 
 def expected_stores(landing_dir, business_date: dt.date) -> list[str]:
     """T2. Sorted ids of the stores that are open on this business day (landing/stores.csv)."""
-    raise NotImplementedError
+    
 
 
 def sales_ready(landing_dir, business_date: dt.date, min_share: float) -> bool:
