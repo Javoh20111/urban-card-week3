@@ -4,13 +4,17 @@ from __future__ import annotations
 import datetime as dt
 from decimal import Decimal
 from zoneinfo import ZoneInfo
+import re
 
 TZ = ZoneInfo("Asia/Tashkent")
+NUMBER_RE = re.compile(r"-?[0-9]+(?:[.,][0-9]+)?")
 
 
 def parse_sold_at(text: str) -> dt.datetime:
-    """'2026-12-05 14:40:47', '05.12.2026 14:40:47' (Tashkent), '2026-12-05T09:40:47Z',
-    '2026-12-05T14:40:47+05:00'  ->  timezone-aware datetime in Asia/Tashkent."""
+    """'2026-12-05 14:40:47', 
+       '05.12.2026 14:40:47' (Tashkent), 
+       '2026-12-05T09:40:47Z',
+       '2026-12-05T14:40:47+05:00'  ->  timezone-aware datetime in Asia/Tashkent."""
     raise NotImplementedError
 
 
@@ -21,18 +25,26 @@ def business_date_of(ts: dt.datetime) -> dt.date:
 
 def parse_decimal(text: str) -> Decimal:
     """'12500' -> 12500, '0,848' -> 0.848, '-2' -> -2. Anything else -> ValueError."""
-    raise NotImplementedError
+    if not NUMBER_RE.fullmatch(text):
+        raise ValueError(f"not a number: {text!r}")
+    return Decimal(text.replace(",", "."))
 
 
 def parse_qty(text: str, unit: str) -> Decimal:
     """Not 0; a whole number when unit == 'pcs'. Negative = refund."""
-    raise NotImplementedError
-
+    qty = parse_decimal(text)
+    if qty == 0:
+        raise ValueError(f"qty can not be 0: {text!r}")
+    if unit == "pcs" and not qty % 1 == 0:
+        raise ValueError(f"qty is not valid: {text!r}")
+    return qty
 
 def parse_price(text: str) -> Decimal:
     """Greater than 0."""
-    raise NotImplementedError
-
+    price = parse_decimal(text)
+    if price <= 0:
+        raise ValueError(f"price must be greater than 0: {text!r}")
+    return price
 
 def parse_discount(text: str) -> Decimal:
     """'' -> 0, '0.15' / '0,15' / '15%' -> 0.15. Must be >= 0 and < 1."""
