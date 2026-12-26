@@ -88,3 +88,7 @@ def test_closed_on_is_the_first_closed_day(tmp_path):
 def test_expected_stores_are_sorted(tmp_path):
     make_stores(tmp_path, "S02,B,Tashkent,2024-01-01,", "S01,A,Tashkent,2024-01-01,")
     assert files.expected_stores(tmp_path, DAY) == ["S01", "S02"]
+
+def test_ready_when_no_store_is_expected(tmp_path):
+    make_stores(tmp_path)
+    assert files.sales_ready(tmp_path, DAY, 0.8) is True
