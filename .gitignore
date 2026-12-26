@@ -5,3 +5,5 @@ logs/
 reports/*.json
 .env
 .DS_Store  
+PROGRESS.txt
+*.code-workspace

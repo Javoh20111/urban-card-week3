@@ -52,3 +52,11 @@ def test_good_qty(text, unit, expected):
 def test_bad_qty(text, unit):
     with pytest.raises(ValueError):
         parsing.parse_qty(text, unit)
+
+
+## test parse_discount
+@pytest.mark.parametrize("text, expected", [
+    ("", "0"), ("0.15", "0.15"), ('0,15', "0.15"), ('15%', "0.15"),
+])
+def test_good_discount(text, expected):
+    assert parsing.parse_discount(text) == Decimal(expected)

@@ -48,4 +48,14 @@ def parse_price(text: str) -> Decimal:
 
 def parse_discount(text: str) -> Decimal:
     """'' -> 0, '0.15' / '0,15' / '15%' -> 0.15. Must be >= 0 and < 1."""
-    raise NotImplementedError
+    if text == "":
+        return Decimal("0")
+    if text.endswith("%"):
+        value = parse_decimal(text[:-1]) / 100
+    else:
+        value = parse_decimal(text.replace(",", "."))
+
+    if value < 0 or value >= 1:
+        raise ValueError(f"discount is out of range: {text!r}")
+    
+    return value
