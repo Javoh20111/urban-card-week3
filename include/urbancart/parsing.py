@@ -8,6 +8,7 @@ import re
 
 TZ = ZoneInfo("Asia/Tashkent")
 NUMBER_RE = re.compile(r"-?[0-9]+(?:[.,][0-9]+)?")
+FORMATS = ["%Y-%m-%d %H:%M:%S", "%d.%m.%Y %H:%M:%S", "%Y-%m-%dT%H:%M:%S%z"]
 
 
 def parse_sold_at(text: str) -> dt.datetime:
@@ -15,12 +16,20 @@ def parse_sold_at(text: str) -> dt.datetime:
        '05.12.2026 14:40:47' (Tashkent), 
        '2026-12-05T09:40:47Z',
        '2026-12-05T14:40:47+05:00'  ->  timezone-aware datetime in Asia/Tashkent."""
-    raise NotImplementedError
+    for format in FORMATS:
+        try:
+            value = dt.datetime.strptime(text, format)
+        except ValueError:
+            continue
+        if value.tzinfo is None:
+            return value.replace(tzinfo=TZ)
+        return value.astimezone(TZ)
+    raise ValueError(f"No format worked: {text!r}")
 
 
 def business_date_of(ts: dt.datetime) -> dt.date:
     """The business day of a timestamp: it runs from 04:00 to 03:59:59 next day, Tashkent time."""
-    raise NotImplementedError
+    return (ts.astimezone(TZ) - dt.timedelta(hours=4)).date()
 
 
 def parse_decimal(text: str) -> Decimal:
