@@ -62,8 +62,32 @@ def create_tables(conn) -> None:
 def load_sales(conn, business_date: dt.date, batches: dict) -> None:
     """T5. Write sales_lines, rejects and load_audit for this business day. Safe to re-run;
     one transaction."""
-    raise NotImplementedError
+    with conn.cursor() as cur:
+        cur.execute("""
+            Delete FROM urbancart.rejects where business_date = %s;
+            Delete FROM urbancart.sales_lines where business_date = %s;
+            Delete FROM urbancart.load_audit where business_date = %s;
+        """, (business_date, business_date, business_date))
 
+        for store_id, batch in batches.items():
+            for row in batch.rows:
+                cur.execute("""
+                    INSERT INTO urbancart.sales_lines (receipt_id, line_no, store_id, sold_at, business_date, sku, qty, unit_price, discount, amount, payment) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                """, 
+                (row['receipt_id'], row["line_no"], store_id, row["sold_at"], business_date, row["sku"], row["qty"], row["unit_price"], row["discount"], row["amount"], row["payment"]))
+
+            for line_number, reason in batch.rejects:
+                cur.execute("""
+                    INSERT INTO urbancart.rejects (business_date, store_id, file_name, line_number, reason) VALUES (%s, %s, %s, %s, %s)
+                """, (business_date, store_id, batch.file_name, line_number, reason))
+
+            rows_read = len(batch.rows) + len(batch.rejects) + batch.duplicates
+            cur.execute("""
+                INSERT INTO urbancart.load_audit (business_date, store_id, file_name, rows_read, rows_loaded, rows_rejected, duplicates)
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
+            """
+            , (business_date, store_id, batch.file_name, rows_read, len(batch.rows), len(batch.rejects), batch.duplicates))
+    conn.commit()
 
 def build_daily_summary(conn, business_date: dt.date) -> None:
     """T6. (Re)build daily_store_sales for this business day."""
