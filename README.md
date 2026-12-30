@@ -1,5 +1,7 @@
 # Week 3 — Data Engineering with Apache Airflow · UrbanCart Retail
 
+**GitHub:** https://github.com/Javoh20111/urban-card-week3
+
 **Deadline: Sunday 27 December 2026, 23:59 (Tashkent time).** Submit to the Telegram bot.
 
 ## The story
