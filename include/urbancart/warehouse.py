@@ -62,56 +62,62 @@ def create_tables(conn) -> None:
 def load_sales(conn, business_date: dt.date, batches: dict) -> None:
     """T5. Write sales_lines, rejects and load_audit for this business day. Safe to re-run;
     one transaction."""
-    with conn.cursor() as cur:
-        cur.execute("""
-            Delete FROM urbancart.rejects where business_date = %s;
-            Delete FROM urbancart.sales_lines where business_date = %s;
-            Delete FROM urbancart.load_audit where business_date = %s;
-        """, (business_date, business_date, business_date))
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""Delete FROM urbancart.rejects where business_date = %s""", (business_date,))
+            cur.execute("""Delete FROM urbancart.sales_lines where business_date = %s""", (business_date,))
+            cur.execute("""Delete FROM urbancart.load_audit where business_date = %s""", (business_date,))
 
-        for store_id, batch in batches.items():
-            for row in batch.rows:
+            for store_id, batch in batches.items():
+                for row in batch.rows:
+                    cur.execute("""
+                        INSERT INTO urbancart.sales_lines (receipt_id, line_no, store_id, sold_at, business_date, sku, qty, unit_price, discount, amount, payment) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    """, 
+                    (row['receipt_id'], row["line_no"], store_id, row["sold_at"], business_date, row["sku"], row["qty"], row["unit_price"], row["discount"], row["amount"], row["payment"]))
+
+                for line_number, reason in batch.rejects:
+                    cur.execute("""
+                        INSERT INTO urbancart.rejects (business_date, store_id, file_name, line_number, reason) VALUES (%s, %s, %s, %s, %s)
+                    """, (business_date, store_id, batch.file_name, line_number, reason))
+
+                rows_read = len(batch.rows) + len(batch.rejects) + batch.duplicates
                 cur.execute("""
-                    INSERT INTO urbancart.sales_lines (receipt_id, line_no, store_id, sold_at, business_date, sku, qty, unit_price, discount, amount, payment) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                """, 
-                (row['receipt_id'], row["line_no"], store_id, row["sold_at"], business_date, row["sku"], row["qty"], row["unit_price"], row["discount"], row["amount"], row["payment"]))
-
-            for line_number, reason in batch.rejects:
-                cur.execute("""
-                    INSERT INTO urbancart.rejects (business_date, store_id, file_name, line_number, reason) VALUES (%s, %s, %s, %s, %s)
-                """, (business_date, store_id, batch.file_name, line_number, reason))
-
-            rows_read = len(batch.rows) + len(batch.rejects) + batch.duplicates
-            cur.execute("""
-                INSERT INTO urbancart.load_audit (business_date, store_id, file_name, rows_read, rows_loaded, rows_rejected, duplicates)
-                VALUES (%s, %s, %s, %s, %s, %s, %s)
-            """
-            , (business_date, store_id, batch.file_name, rows_read, len(batch.rows), len(batch.rejects), batch.duplicates))
-    conn.commit()
+                    INSERT INTO urbancart.load_audit (business_date, store_id, file_name, rows_read, rows_loaded, rows_rejected, duplicates)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s)
+                """
+                , (business_date, store_id, batch.file_name, rows_read, len(batch.rows), len(batch.rejects), batch.duplicates))
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
 
 def build_daily_summary(conn, business_date: dt.date) -> None:
     """T6. (Re)build daily_store_sales for this business day."""
-    with conn.cursor() as curr:
-        curr.execute("""DELETE FROM urbancart.daily_store_sales WHERE business_date = %s""", (business_date,))
-        curr.execute("""
-            INSERT INTO urbancart.daily_store_sales
-                (business_date, store_id, receipts, items, gross_amount, refunds_amount, net_amount)
-            SELECT
-                la.business_date,
-                la.store_id,
-                COUNT(DISTINCT sl.receipt_id) FILTER (WHERE sl.qty > 0) as reciepts,
-                COALESCE(SUM(sl.qty) FILTER (WHERE sl.qty > 0), 0) AS items,
-                COALESCE(SUM(sl.amount) FILTER (WHERE sl.qty > 0),0) AS gross_amount,
-                COALESCE(SUM(sl.amount) FILTER (WHERE sl.qty < 0) * -1, 0) AS refunds_amount,
-                COALESCE(SUM(sl.amount) FILTER (WHERE sl.qty > 0), 0) - COALESCE(SUM(sl.amount) FILTER (WHERE sl.qty < 0) * -1, 0) AS net_amount
-            FROM urbancart.load_audit la
-            LEFT JOIN urbancart.sales_lines sl ON 
-                la.store_id = sl.store_id AND la.business_date = sl.business_date
-            WHERE la.business_date = %s
-            GROUP BY la.business_date, la.store_id
-            ORDER BY la.store_id
-        """,(business_date,))
-    conn.commit()
+    try:
+        with conn.cursor() as curr:
+            curr.execute("""DELETE FROM urbancart.daily_store_sales WHERE business_date = %s""", (business_date,))
+            curr.execute("""
+                INSERT INTO urbancart.daily_store_sales
+                    (business_date, store_id, receipts, items, gross_amount, refunds_amount, net_amount)
+                SELECT
+                    la.business_date,
+                    la.store_id,
+                    COUNT(DISTINCT sl.receipt_id) FILTER (WHERE sl.qty > 0) as reciepts,
+                    COALESCE(SUM(sl.qty) FILTER (WHERE sl.qty > 0), 0) AS items,
+                    COALESCE(SUM(sl.amount) FILTER (WHERE sl.qty > 0),0) AS gross_amount,
+                    COALESCE(SUM(sl.amount) FILTER (WHERE sl.qty < 0) * -1, 0) AS refunds_amount,
+                    COALESCE(SUM(sl.amount) FILTER (WHERE sl.qty > 0), 0) - COALESCE(SUM(sl.amount) FILTER (WHERE sl.qty < 0) * -1, 0) AS net_amount
+                FROM urbancart.load_audit la
+                LEFT JOIN urbancart.sales_lines sl ON 
+                    la.store_id = sl.store_id AND la.business_date = sl.business_date
+                WHERE la.business_date = %s
+                GROUP BY la.business_date, la.store_id
+                ORDER BY la.store_id
+            """,(business_date,))
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
 
 
 def check_quality(conn, business_date: dt.date, max_reject_rate: float) -> list[str]:
